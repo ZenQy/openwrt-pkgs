@@ -1,0 +1,28 @@
+{
+	"luci-app-sing-box": {
+		"description": "Grant access to the luci.sing-box ubus object and the sing-box UCI config",
+		"read": {
+			"ubus": {
+				"luci.sing-box": [
+					"status",
+					"read_config",
+					"format"
+				]
+			},
+			"uci": [ "sing-box" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.sing-box": [
+					"apply",
+					"start",
+					"stop",
+					"restart",
+					"save",
+					"restore_backup"
+				]
+			},
+			"uci": [ "sing-box" ]
+		}
+	}
+}

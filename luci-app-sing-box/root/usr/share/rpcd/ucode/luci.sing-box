@@ -1,0 +1,140 @@
+#!/usr/bin/ucode
+/*
+ * luci-app-sing-box · rpcd ucode plugin
+ *
+ * Registers the ubus object `luci.sing-box` and wires the runtime dependent
+ * primitives (process execution, filesystem, uci, service state) into
+ * the pure business logic of `luci_app_sing_box.uc`.
+ *
+ * All command paths are hard-coded; user supplied content is only ever passed
+ * through temporary files, so it can never be interpreted as a shell command.
+ */
+
+'use strict';
+
+import { access, mkdtemp, readfile, rename, unlink, writefile } from 'fs';
+import { createMethods } from 'luci_app_sing_box';
+
+const UCI_PKG = 'sing-box';
+const SERVICE_NAME = 'sing-box';
+
+const EXEC_TIMEOUT_MS = 10000;
+
+function shellquote(s) {
+	return "'" + replace('' + s, "'", "'\\''") + "'";
+}
+
+function cleanup(dir) {
+	system(sprintf('rm -rf %s', shellquote(dir)), 3000);
+}
+
+/*
+ * Run a shell command, capture merged stdout/stderr and honour a timeout.
+ * Returns { code, output }; `code` is a process exit status, a negative signal
+ * number when the process was killed (e.g. after a timeout) or null on error.
+ */
+function exec(cmd, timeout) {
+	const dir = mkdtemp('/tmp/sing-box-exec-XXXXXX');
+	const out = dir + '/output';
+
+	const code = system(sprintf('%s > %s 2>&1', cmd, shellquote(out)), timeout || EXEC_TIMEOUT_MS);
+	const output = readfile(out);
+
+	cleanup(dir);
+
+	return {
+		code: (code === null) ? null : int(code),
+		output: (output === null) ? '' : '' + output
+	};
+}
+
+function svcRunning(name) {
+	const filter = sprintf('{"name":"%s"}', name);
+	const r = exec(sprintf('ubus call service list %s', shellquote(filter)), 5000);
+
+	if (r.code === 0 && length(r.output)) {
+		try {
+			const data = json(r.output);
+			const svc = data ? data[name] : null;
+
+			if (svc && type(svc.instances) === 'object') {
+				for (let id in svc.instances)
+					if (svc.instances[id].running)
+						return true;
+
+				return false;
+			}
+		}
+		catch (e) { /* fall through to pidfile */ }
+	}
+
+	return access('/var/run/sing-box.pid');
+}
+
+function uciGet(section, option) {
+	const r = exec(sprintf('uci -q get %s.%s.%s', UCI_PKG, shellquote(section), shellquote(option)), 3000);
+	return (r.code === 0) ? trim(r.output) : null;
+}
+
+function lanIp() {
+	const r = exec('ubus call network.interface.lan status', 3000);
+
+	if (r.code !== 0 || !length(r.output))
+		return null;
+
+	try {
+		const data = json(r.output);
+		const addrs = data ? data['ipv4-address'] : null;
+
+		if (type(addrs) === 'array') {
+			for (let addr in addrs)
+				if (addr && type(addr.address) === 'string' && length(addr.address))
+					return '' + addr.address;
+		}
+	}
+	catch (e) { /* no usable status */ }
+
+	return null;
+}
+
+const deps = {
+	exec: exec,
+
+	readfile: function(path) {
+		return readfile(path);
+	},
+
+	writefile: function(path, content) {
+		return writefile(path, content) !== null;
+	},
+
+	rename: function(from, to) {
+		return rename(from, to) === true;
+	},
+
+	unlink: function(path) {
+		unlink(path);
+	},
+
+	rmdir: function(path) {
+		cleanup(path);
+	},
+
+	access: function(path) {
+		return access(path) ? true : false;
+	},
+
+	mkdtemp: function(prefix) {
+		return mkdtemp('/tmp/' + prefix + '-XXXXXX');
+	},
+
+	svc_running: svcRunning,
+	uci_get: uciGet,
+	lan_ip: lanIp,
+
+	sleep: function(ms) {
+		sleep(ms);
+	}
+};
+
+return { 'luci.sing-box': createMethods(deps) };
