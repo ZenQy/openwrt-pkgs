@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wrapper for mcis IPv6 search
+exec mcis -v --out text --cidr-file /etc/mcis/ipv6cidr.txt --budget 4000 --heads 16 --concurrency 100 --top 3 "$@"

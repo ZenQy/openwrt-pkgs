@@ -6,6 +6,8 @@
 | :--: | :----------------: | :-----------------------------------------------------------: |
 |  1   | sing-box-dashboard | sing-box官方面板，安装到`/usr/share/sing-box-dashboard`文件夹 |
 |  2   | luci-app-sing-box  |           简单的控制页面，仅负责启动和修改配置文件            |
+|  3   |   monitor-agent    |                           探针agent                           |
+|  3   |        mcis        |                         快速优选工具                          |
 
 ### 软件截图
 

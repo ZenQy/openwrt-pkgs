@@ -1,0 +1,8 @@
+# Monitor Agent Configuration
+# Copy this file to /etc/monitor-agent/config and fill in your values
+
+# Monitoring server URL (required)
+SERVER=https://your-monitor-server.example.com
+
+# Authentication token (required)
+TOKEN=your-auth-token-here
